@@ -1,0 +1,134 @@
+-- LocalScript: Infinite Stamina Exploit Example
+-- This script demonstrates how a client can force infinite stamina
+-- by overriding character attributes locally.
+-- It is intended to help developers understand the vulnerability
+-- and how exploiters can abuse client-side stamina systems.
+
+local targetName = "Name"
+
+-- Applies infinite stamina behavior to a character
+local function applyInfiniteStamina(character)
+    if not character then return end
+    
+    -- Get Humanoid (used for movement and speed control)
+    local humanoid = character:FindFirstChild("Humanoid")
+    if humanoid then
+        -- Store original speed (not used, but shows access to movement values)
+        local originalSpeed = humanoid.WalkSpeed
+    end
+    
+    -- Get or define MaxStamina
+    -- If the game relies on Attributes from the client, this can be overridden
+    local maxStamina = character:GetAttribute("MaxStamina") or 100
+    character:SetAttribute("MaxStamina", maxStamina)
+    
+    -- Heartbeat loop (runs every frame)
+    -- This continuously forces stamina to stay at maximum
+    local heartbeatConnection
+    heartbeatConnection = game:GetService("RunService").Heartbeat:Connect(function()
+        if not character or not character.Parent then
+            if heartbeatConnection then
+                heartbeatConnection:Disconnect()
+            end
+            return
+        end
+        
+        -- Force stamina to always be max
+        -- If stamina is client-controlled, this completely bypasses depletion
+        character:SetAttribute("Stamina", maxStamina)
+        
+        -- Remove any flags that may block stamina regeneration or usage
+        -- If the system relies on Attributes, these can be cleared
+        character:SetAttribute("AntiRegen", nil)
+        character:SetAttribute("StaminaLock", nil)
+        
+        -- Access Humanoid again to show that movement values can also be manipulated
+        local currentHumanoid = character:FindFirstChild("Humanoid")
+        if currentHumanoid and currentHumanoid.WalkSpeed ~= 16 then
+            -- Optional: force speed if needed (disabled here)
+            -- currentHumanoid.WalkSpeed = 16
+        end
+    end)
+    
+    -- If the stamina system is handled by a LocalScript inside the character,
+    -- it can simply be disabled by the exploiter
+    local staminaScript = character:FindFirstChild("Stamina")
+    if staminaScript and staminaScript:IsA("LocalScript") then
+        staminaScript.Disabled = true
+    end
+end
+
+-- Searches the entire Workspace for the target character
+-- This allows the exploiter to attach to any player or NPC
+local function findAndApplyToTarget()
+    local allObjects = game.Workspace:GetDescendants()
+    
+    for _, obj in ipairs(allObjects) do
+        if obj.Name == targetName then
+            local humanoid = obj:FindFirstChild("Humanoid")
+            if humanoid then
+                applyInfiniteStamina(obj)
+            end
+        end
+    end
+    
+    -- Also checks common nested folders (example: Ghost systems or custom structures)
+    local ghostsFolder = game.Workspace:FindFirstChild("Game")
+    if ghostsFolder then
+        ghostsFolder = ghostsFolder:FindFirstChild("Map")
+        if ghostsFolder then
+            ghostsFolder = ghostsFolder:FindFirstChild("ChosenMap")
+            if ghostsFolder then
+                ghostsFolder = ghostsFolder:FindFirstChild("Ghosts")
+                if ghostsFolder then
+                    local target = ghostsFolder:FindFirstChild(targetName)
+                    if target then
+                        applyInfiniteStamina(target)
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- Watches for new instances added to Workspace
+-- This ensures the exploit works even if the character respawns
+local function watchForNewTargets()
+    local connection
+    connection = game.Workspace.DescendantAdded:Connect(function(descendant)
+        if descendant.Name == targetName then
+            -- Wait for character to fully load
+            task.wait(0.5)
+            
+            local humanoid = descendant:FindFirstChild("Humanoid")
+            if humanoid then
+                applyInfiniteStamina(descendant)
+            end
+        end
+    end)
+    
+    return connection
+end
+
+-- Keeps the exploit active over time
+-- If the game tries to correct stamina, it gets overridden again
+local function keepAlive()
+    local checkConnection
+    checkConnection = game:GetService("RunService").Heartbeat:Connect(function()
+        local target = game.Workspace:FindFirstChild(targetName, true)
+        if target then
+            local stamina = target:GetAttribute("Stamina")
+            local maxStamina = target:GetAttribute("MaxStamina") or 100
+            
+            -- If stamina drops, force it back to max
+            if stamina and stamina < maxStamina then
+                target:SetAttribute("Stamina", maxStamina)
+            end
+        end
+    end)
+end
+
+-- Initial execution
+findAndApplyToTarget()
+local watcherConnection = watchForNewTargets()
+keepAlive()
